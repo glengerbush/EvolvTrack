@@ -27,10 +27,9 @@
       {:else}
         <strong>This browser may not keep your data between sessions.</strong>
         <span>
-          If your entries disappear after you close the app, your browser is
-          clearing site data on exit. Turn that off so EvolvTrack keeps your data
-          and encryption session — on Firefox/IronFox for Android it's
-          Settings → Delete browsing data on quit.
+          Your browser may remove local records when storage runs low or if it
+          clears site data on exit. Back up local-only records. On Firefox/IronFox
+          for Android, check Settings → Delete browsing data on quit.
         </span>
       {/if}
     </div>

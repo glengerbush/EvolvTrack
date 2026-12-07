@@ -17,6 +17,8 @@ const url = import.meta.env.VITE_SUPABASE_URL as string;
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
 
 export const supabaseUrl = url || 'https://example.supabase.co';
+// Keep the SDK's existing project-specific key so installed PWAs keep their sessions.
+const sessionStorageKey = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
 
 const USERNAME_AUTH_DOMAIN = 'users.evolvtrack.com';
 
@@ -50,6 +52,14 @@ function toAuthEmail(identifier: string) {
   return `${normalizeUsername(normalizedIdentifier)}@${USERNAME_AUTH_DOMAIN}`;
 }
 
+function readLegacyItem(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Where Supabase persists the auth session. Backed by IndexedDB (see
  * `durableKv`) instead of the default localStorage because iOS Home Screen
@@ -62,32 +72,45 @@ function toAuthEmail(identifier: string) {
  */
 const indexedDbAuthStorage = {
   async getItem(key: string): Promise<string | null> {
-    const fromIdb = await durableGet(key);
-    if (fromIdb !== null) return fromIdb;
-    // One-time migration from the old localStorage slot. On iOS PWAs this is
-    // already gone after a swipe-away; on desktop / first run after upgrade it
-    // carries the existing session across so nobody has to re-log-in.
-    try {
-      const legacy = localStorage.getItem(key);
-      if (legacy !== null) {
-        await durableSet(key, legacy);
-        return legacy;
-      }
-    } catch {
-      // localStorage unavailable — nothing to migrate.
-    }
-    return null;
+    const stored = await durableGet(key);
+    if (stored !== null) return stored;
+    const legacy = readLegacyItem(key);
+    if (legacy !== null) await durableSet(key, legacy);
+    return legacy;
   },
   async setItem(key: string, value: string): Promise<void> {
     await durableSet(key, value);
   },
   async removeItem(key: string): Promise<void> {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Legacy storage can be unavailable on iOS.
+    }
     await durableRemove(key);
   }
 };
 
-export const supabase = createClient(url || 'https://example.supabase.co', publishableKey || 'demo-key', {
+/** A routing hint for the local tracker. Cloud operations still authenticate via the SDK. */
+export async function hasSavedSessionForLocalEntry(): Promise<boolean> {
+  const raw = (await durableGet(sessionStorageKey)) ?? readLegacyItem(sessionStorageKey);
+  if (!raw) return false;
+  try {
+    const session = JSON.parse(raw);
+    return (
+      typeof session?.user?.id === 'string' && session.user.id.length > 0 &&
+      typeof session.access_token === 'string' && session.access_token.length > 0 &&
+      typeof session.refresh_token === 'string' && session.refresh_token.length > 0 &&
+      Number.isFinite(session.expires_at)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export const supabase = createClient(supabaseUrl, publishableKey || 'demo-key', {
   auth: {
+    storageKey: sessionStorageKey,
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,

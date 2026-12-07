@@ -120,13 +120,16 @@
       <summary><span class="faq-chevron" aria-hidden="true">▸</span>What does it mean to use this app offline?</summary>
       <div class="faq-answer">
         <p>
-          When you &ldquo;continue offline,&rdquo; you are using the app without
-          an account and without syncing. That means that your data is only
-          stored in your browser. If your browser clears its storage, you may
-          lose your data. Some browsers do this periodically or when quit, so
-          backup your data to prevent this from happening. Installing the app as
-          a PWA should enable persistent storage for your data
-          (<a href="#faq-install">how to install?</a>).
+          You can view and edit entries saved on this device while offline. If you use
+          cloud sync, your edits wait here until you reconnect. Without an account,
+          your records stay on this device.
+        </p>
+        <p>
+          On iPhone, Safari and the <a href="#faq-install">Home Screen app</a> keep
+          separate copies. Open the same one you used to enter your records.
+          EvolvTrack requests persistent storage, but the browser decides whether
+          to grant it. Keep a backup of local-only records. Logging out removes this
+          app’s local data from the device.
         </p>
       </div>
     </details>

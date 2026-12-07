@@ -1,17 +1,16 @@
 import { get } from 'svelte/store';
-import { awaitSettledAuth } from '$lib/stores/authStore';
+import { authState, awaitSettledAuth } from '$lib/stores/authStore';
 import { isDemoMode } from '$lib/stores/demoStore';
-import { getAllEntries, getAllPrescriptions } from '$lib/domain/health-data-storage';
+import { hasPlainHealthData } from '$lib/domain/health-data-storage';
 import { shouldEnterApp } from './appEntry';
+import { hasSavedSessionForLocalEntry } from './supabase';
 
 /**
  * Resolve the async facts a public entry page (`/` or `/auth`) needs to decide
  * whether to skip itself and drop the visitor straight into `/app`.
  *
- * Waits for a settled (non-`loading`) auth state — the session is restored
- * asynchronously from IndexedDB on boot, so reading it eagerly would mis-classify
- * a returning user as signed-out. Only probes the local DB when it actually
- * matters (a no-account, non-demo visitor), keeping the fast paths cheap.
+ * A saved session lets a returning user open the local tracker while the SDK
+ * refreshes independently. Refresh can take multiple network retries offline.
  *
  * `honorDemo` (default true) controls whether an active demo alone triggers
  * entry — see `shouldEnterApp` for why `/` passes `false`. Regardless of
@@ -21,12 +20,15 @@ import { shouldEnterApp } from './appEntry';
  */
 export async function resolveAppEntry(honorDemo: boolean = true): Promise<boolean> {
   const isDemo = get(isDemoMode);
-  const auth = await awaitSettledAuth();
-  const hasLocalData =
-    auth.kind === 'signed-out' && !isDemo
-      ? (await Promise.all([getAllEntries(), getAllPrescriptions()])).some(
-          (rows) => rows.length > 0,
-        )
-      : false;
-  return shouldEnterApp(auth.kind, isDemo, hasLocalData, honorDemo);
+  const hasSavedSession = await hasSavedSessionForLocalEntry();
+  let canResumeLocally = hasSavedSession;
+  if (!hasSavedSession && !isDemo) {
+    try {
+      canResumeLocally = await hasPlainHealthData();
+    } catch (error) {
+      console.error('Could not check for local tracking data', error);
+    }
+  }
+  const auth = canResumeLocally || (honorDemo && isDemo) ? get(authState) : await awaitSettledAuth();
+  return shouldEnterApp(auth.kind, isDemo, canResumeLocally, honorDemo);
 }

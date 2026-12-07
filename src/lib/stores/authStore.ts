@@ -23,19 +23,21 @@ export type AuthState =
 export const authState = browser
   ? readable<AuthState>({ kind: 'loading' }, (set) => {
       publishErasureRevocation = () => set({ kind: 'signed-out' });
-      let wasSignedIn = false;
+      let receivedAuthEvent = false;
+      let signedOut = false;
 
       void supabase.auth
         .getSession()
         .then(({ data }) => {
+          if (receivedAuthEvent) return;
           if (data.session?.user) {
-            wasSignedIn = true;
             set({ kind: 'signed-in', user: data.session.user });
           } else {
             set({ kind: 'signed-out' });
           }
         })
         .catch((cause) => {
+          if (receivedAuthEvent) return;
           // Supabase persists the browser session in IndexedDB. If that read is
           // unavailable or corrupt, do not leave every route waiting forever
           // in `loading`; fail closed and present the signed-out experience.
@@ -43,11 +45,15 @@ export const authState = browser
           set({ kind: 'signed-out' });
         });
 
-      const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+        receivedAuthEvent = true;
         if (session?.user) {
-          wasSignedIn = true;
+          signedOut = false;
           set({ kind: 'signed-in', user: session.user });
-        } else if (wasSignedIn) {
+        } else if (event === 'SIGNED_OUT' || signedOut) {
+          // The SDK removes a rejected refresh token and emits SIGNED_OUT,
+          // even on cold start. A retryable network error emits no sign-out.
+          signedOut = true;
           set({ kind: 'signed-out-expired' });
         } else {
           set({ kind: 'signed-out' });

@@ -49,6 +49,7 @@ vi.mock('$lib/security/device-data-erasure', () => ({
 import {
   changeLoginPassword,
   deleteAccountAndEraseDeviceData,
+  hasSavedSessionForLocalEntry,
   resumePreparedAccountDeletion,
   revokeLocalAuthSessionForDeviceDataErasure,
   requestPasswordReset,
@@ -106,6 +107,21 @@ describe('supabase client', () => {
   it('was constructed via createClient and exposes the mocked auth surface', () => {
     expect(h.createClientMock).toHaveBeenCalled();
     expect(supabase.auth.signInWithPassword).toBe(h.signInWithPasswordMock);
+  });
+
+  it('only resumes from a readable session and forgets migrated credentials on removal', async () => {
+    const { storageKey, storage } = h.createClientMock.mock.calls[0][2].auth;
+    expect(await hasSavedSessionForLocalEntry()).toBe(false);
+    await durableSet(storageKey, '{');
+    expect(await hasSavedSessionForLocalEntry()).toBe(false);
+    await durableClear();
+    localStorage.setItem(storageKey, JSON.stringify({
+      user: { id: 'returning' }, access_token: 'old', refresh_token: 'refresh', expires_at: 1,
+    }));
+    expect(await hasSavedSessionForLocalEntry()).toBe(true);
+    await storage.getItem(storageKey);
+    await storage.removeItem(storageKey);
+    expect(await hasSavedSessionForLocalEntry()).toBe(false);
   });
 });
 

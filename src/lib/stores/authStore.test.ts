@@ -35,6 +35,22 @@ afterEach(() => {
 });
 
 describe('authState', () => {
+  it('keeps a confirmed sign-out when a cold-start session read finishes later', async () => {
+    let finishRestore!: (result: { data: { session: null } }) => void;
+    h.getSessionImpl = () => new Promise(resolve => { finishRestore = resolve; });
+    const { authState } = await import('./authStore');
+    const unsubscribe = authState.subscribe(() => {});
+    const notify = h.onAuthStateChange.mock.calls[0][0] as (event: string, session: null) => void;
+
+    notify('SIGNED_OUT', null);
+    notify('INITIAL_SESSION', null);
+    finishRestore({ data: { session: null } });
+    await Promise.resolve();
+
+    expect(get(authState)).toEqual({ kind: 'signed-out-expired' });
+    unsubscribe();
+  });
+
   it('settles as signed out when restoring the persisted session fails', async () => {
     const failure = new Error('IndexedDB unavailable');
     h.getSessionImpl = () => Promise.reject(failure);

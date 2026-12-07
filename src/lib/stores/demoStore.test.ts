@@ -60,6 +60,30 @@ describe('isDemoMode — enable', () => {
 });
 
 describe('isDemoMode — disable', () => {
+  it('keeps real data when continuing offline outside demo mode', async () => {
+    const isDemoMode = await freshStore();
+    await isDemoMode.disable();
+    expect(clearDemoData).not.toHaveBeenCalled();
+  });
+
+  it('keeps real data when another tab already exited demo mode', async () => {
+    localStorage.setItem(STORAGE_KEY, 'true');
+    const isDemoMode = await freshStore();
+    localStorage.removeItem(STORAGE_KEY);
+    await isDemoMode.disable();
+    expect(clearDemoData).not.toHaveBeenCalled();
+  });
+
+  it('can retry a failed demo cleanup', async () => {
+    localStorage.setItem(STORAGE_KEY, 'true');
+    const isDemoMode = await freshStore();
+    clearDemoData.mockRejectedValueOnce(new Error('write failed'));
+    await expect(isDemoMode.disable()).rejects.toThrow('write failed');
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('true');
+    await isDemoMode.disable();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
   it('removes the flag, clears the store, and clears the DB', async () => {
     localStorage.setItem(STORAGE_KEY, 'true');
     const isDemoMode = await freshStore();

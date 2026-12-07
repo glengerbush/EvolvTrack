@@ -1031,10 +1031,8 @@ export async function clearAllData(): Promise<void> {
   // Deliberately bypasses the outbox: this is a local-only reset, not a set of
   // user edits to propagate. Verified erasure and logout coordination remain
   // separate from ordinary Health Data Storage operations.
-  await Promise.all([
-    db.entries.clear(),
-    db.prescriptions.clear(),
-    db.profile.clear(),
-  ]);
+  await db.transaction('rw', db.entries, db.prescriptions, db.profile, async () => {
+    await Promise.all([db.entries.clear(), db.prescriptions.clear(), db.profile.clear()]);
+  });
   emitHealthChange({ action: 'reset' });
 }

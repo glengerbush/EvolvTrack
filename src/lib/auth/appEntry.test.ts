@@ -37,7 +37,8 @@ describe('shouldEnterApp', () => {
     expect(shouldEnterApp('signed-out-expired', false, false)).toBe(false);
   });
 
-  it('does not act while auth is still loading', () => {
-    expect(shouldEnterApp('loading', false, true)).toBe(false);
+  it('opens saved records while cloud auth is still loading', () => {
+    expect(shouldEnterApp('loading', false, true)).toBe(true);
+    expect(shouldEnterApp('loading', false, false)).toBe(false);
   });
 });

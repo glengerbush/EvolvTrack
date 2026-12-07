@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAuthRetryableFetchError } from '@supabase/supabase-js';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import {
@@ -64,6 +65,13 @@
   const trimmedIdentifier = $derived(identifier.trim());
   const showMagicLinkButton = $derived(isLikelyEmailAddress(trimmedIdentifier));
 
+  function authErrorMessage(error: { message: string }): string {
+    if (isAuthRetryableFetchError(error) && error.status === 0) {
+      return 'Couldn’t reach the account service. Try again when connected, or choose “Continue without an account” to open the local tracker.';
+    }
+    return error.message;
+  }
+
   async function submitLogin() {
     if (busy) return;
     if (!identifier.trim() || !password) {
@@ -75,7 +83,7 @@
     try {
       const { error } = await signInWithPassword(identifier, password);
       if (error) {
-        status = error.message;
+        status = authErrorMessage(error);
         return;
       }
 
@@ -102,7 +110,7 @@
     try {
       const { error } = await requestPasswordReset(resetEmail);
       if (error) {
-        status = error.message;
+        status = authErrorMessage(error);
         return;
       }
       status = 'Check your email for a password reset link.';
@@ -122,7 +130,7 @@
     busy = true;
     try {
       const { error } = await signInWithMagicLink(trimmedIdentifier);
-      status = error ? error.message : 'Check your email for sign-in link.';
+      status = error ? authErrorMessage(error) : 'Check your email for sign-in link.';
     } finally {
       busy = false;
     }
@@ -146,7 +154,7 @@
       const providedEmail = identifier.trim().includes('@');
 
       if (error) {
-        status = error.message;
+        status = authErrorMessage(error);
         return;
       }
 
